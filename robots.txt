@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bukachacha75-wq.github.io/cloudflare-speedtest/sitemap.xml
