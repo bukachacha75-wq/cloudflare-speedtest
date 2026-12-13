@@ -81,6 +81,42 @@ async function getTrace() {
   return out;
 }
 
+/* ---------- город по коду точки Cloudflare (colo) ---------- */
+// Коды colo — это IATA-коды аэропортов ближайшего города.
+// Расшифровка локальная, без лишних запросов. Неизвестный код
+// показывается как есть, ничего не падает.
+const COLO_CITIES = {
+  AKL: 'Окленд', AMS: 'Амстердам', ANC: 'Анкоридж', ARN: 'Стокгольм',
+  ATL: 'Атланта', ATH: 'Афины', AUS: 'Остин', BLR: 'Бангалор',
+  BNE: 'Брисбен', BOG: 'Богота', BOM: 'Мумбаи', BOS: 'Бостон',
+  BRU: 'Брюссель', BUD: 'Будапешт', CAI: 'Каир', CDG: 'Париж',
+  CGK: 'Джакарта', CLT: 'Шарлотт', CPH: 'Копенгаген', DEL: 'Дели',
+  DEN: 'Денвер', DFW: 'Даллас', DME: 'Москва', DTW: 'Детройт',
+  DUB: 'Дублин', DUS: 'Дюссельдорф', EWR: 'Ньюарк', EZE: 'Буэнос-Айрес',
+  FRA: 'Франкфурт', GIG: 'Рио-де-Жанейро', GRU: 'Сан-Паулу', HAM: 'Гамбург',
+  HEL: 'Хельсинки', HKG: 'Гонконг', HND: 'Токио', HNL: 'Гонолулу',
+  IAD: 'Вашингтон', IAH: 'Хьюстон', ICN: 'Сеул', IST: 'Стамбул',
+  JFK: 'Нью-Йорк', JNB: 'Йоханнесбург', KBP: 'Киев', KUL: 'Куала-Лумпур',
+  LAS: 'Лас-Вегас', LAX: 'Лос-Анджелес', LED: 'Санкт-Петербург',
+  LHR: 'Лондон', LIM: 'Лима', LIS: 'Лиссабон', MAA: 'Ченнаи',
+  MAD: 'Мадрид', MCI: 'Канзас-Сити', MEL: 'Мельбурн', MEX: 'Мехико',
+  MIA: 'Майами', MIL: 'Милан', MNL: 'Манила', MSP: 'Миннеаполис',
+  MUC: 'Мюнхен', NRT: 'Токио', ORD: 'Чикаго', OSL: 'Осло',
+  OTP: 'Бухарест', PDX: 'Портленд', PER: 'Перт', PHL: 'Филадельфия',
+  PHX: 'Финикс', PIT: 'Питтсбург', PRG: 'Прага', RIX: 'Рига',
+  SAN: 'Сан-Диего', SCL: 'Сантьяго', SEA: 'Сиэтл', SFO: 'Сан-Франциско',
+  SIN: 'Сингапур', SJC: 'Сан-Хосе', SLC: 'Солт-Лейк-Сити', SOF: 'София',
+  STL: 'Сент-Луис', SYD: 'Сидней', TLL: 'Таллин', TLV: 'Тель-Авив',
+  TPE: 'Тайбэй', VIE: 'Вена', VNO: 'Вильнюс', WAW: 'Варшава',
+  YOW: 'Оттава', YUL: 'Монреаль', YVR: 'Ванкувер', YYC: 'Калгари',
+  YYZ: 'Торонто', ZRH: 'Цюрих',
+};
+function fmtColo(code) {
+  if (!code || code === '—') return '—';
+  const city = COLO_CITIES[code];
+  return city ? `${city} (${code})` : code;
+}
+
 /* ---------- пинг ---------- */
 async function measurePing(count, onPing) {
   const samples = [];
@@ -333,9 +369,9 @@ function showResult(r, runs) {
   $('rUp').textContent = fmtMbps(r.up) + ' Мбит/с';
   $('rIp').textContent = r.ip;
   $('rLoc').textContent = r.loc;
-  $('rColo').textContent = r.colo;
+  $('rColo').textContent = fmtColo(r.colo);
   const note = [];
-  note.push(`Маршрут: IP ${r.ip} · страна ${r.loc} · точка Cloudflare ${r.colo}.`);
+  note.push(`Маршрут: IP ${r.ip} · страна ${r.loc} · точка Cloudflare ${fmtColo(r.colo)}.`);
   if (runs > 1) note.push(`Результат — медиана ${runs} прогонов.`);
   const prev = lastOppositeModeEntry(mode);
   if (prev) {
@@ -384,7 +420,7 @@ function renderHistory() {
       `<td>${when}</td>` +
       `<td><span class="badge ${e.mode === 'vpn' ? 'vpn' : 'direct'}">${e.mode === 'vpn' ? 'VPN' : 'Прямое'}${e.runs > 1 ? ' ×' + e.runs : ''}</span></td>` +
       `<td class="mono">${e.ip || '—'}</td>` +
-      `<td>${e.colo || '—'}</td>` +
+      `<td>${fmtColo(e.colo)}</td>` +
       `<td>${fmtMs(e.ping)} мс</td>` +
       `<td><b>${fmtMbps(e.down)}</b></td>` +
       `<td><b>${fmtMbps(e.up)}</b></td>`;
