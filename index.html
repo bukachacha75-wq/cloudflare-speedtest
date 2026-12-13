@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Замер скорости — Cloudflare</title>
+<meta name="description" content="Замер скорости интернета через Cloudflare: прямое подключение и через VPN. Пинг, скачивание, загрузка, IP и точка Cloudflare.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Замер скорости</h1>
+    <p class="sub">Через Cloudflare · прямое подключение и через VPN</p>
+  </header>
+
+  <section class="card">
+    <div class="label">Режим замера</div>
+    <div class="modes" role="group" aria-label="Режим замера">
+      <button type="button" class="mode active" data-mode="direct">Прямое подключение</button>
+      <button type="button" class="mode" data-mode="vpn">Через VPN</button>
+    </div>
+    <p class="hint" id="modeHint">Выключите VPN и нажмите «Начать замер».</p>
+    <label class="triple">
+      <input type="checkbox" id="tripleMode">
+      <span>3 прогона, медиана результатов (точнее, но дольше — около полутора минут)</span>
+    </label>
+    <button type="button" class="start" id="startBtn">Начать замер</button>
+    <p class="error" id="errorBox" hidden></p>
+  </section>
+
+  <section class="card" id="progressCard" hidden>
+    <div class="phase" id="phaseLabel">Подготовка…</div>
+    <div class="big-speed"><span id="liveSpeed">—</span><span class="unit"> Мбит/с</span></div>
+    <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+    <div class="phase-detail" id="phaseDetail"></div>
+  </section>
+
+  <section class="card" id="resultCard" hidden>
+    <h2>Результат</h2>
+    <div class="grid">
+      <div class="cell"><div class="k">Пинг (сред.)</div><div class="v" id="rPing">—</div></div>
+      <div class="cell"><div class="k">Пинг (мин / макс)</div><div class="v" id="rPingMinMax">—</div></div>
+      <div class="cell"><div class="k">Джиттер</div><div class="v" id="rJitter">—</div></div>
+      <div class="cell"><div class="k">Скачивание</div><div class="v accent" id="rDown">—</div></div>
+      <div class="cell"><div class="k">Загрузка</div><div class="v accent" id="rUp">—</div></div>
+      <div class="cell"><div class="k">Ваш IP</div><div class="v small" id="rIp">—</div></div>
+      <div class="cell"><div class="k">Страна (loc)</div><div class="v" id="rLoc">—</div></div>
+      <div class="cell"><div class="k">Точка Cloudflare (colo)</div><div class="v" id="rColo">—</div></div>
+    </div>
+    <p class="note" id="routeNote"></p>
+  </section>
+
+  <section class="card">
+    <div class="history-head">
+      <h2>История замеров</h2>
+      <button type="button" class="ghost" id="clearBtn">Очистить</button>
+    </div>
+    <div class="table-wrap">
+      <table id="historyTable">
+        <thead>
+          <tr><th>Дата и время</th><th>Режим</th><th>IP</th><th>Colo</th><th>Пинг</th><th>Скач.</th><th>Загр.</th></tr>
+        </thead>
+        <tbody id="historyBody">
+          <tr class="empty-row"><td colspan="7">Замеров пока нет</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">История хранится только в вашем браузере (localStorage) и никуда не отправляется.</p>
+  </section>
+
+  <footer>
+    <p>Замеры идут напрямую в браузере к <code>speed.cloudflare.com</code>. Никакие данные пользователя никуда не собираются и не отправляются.</p>
+    <p>Как пользоваться: сделайте замер с выключенным VPN (режим «Прямое подключение»), затем включите VPN, переключите режим на «Через VPN» и замерьте ещё раз — результаты появятся в истории рядом для сравнения.</p>
+  </footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
