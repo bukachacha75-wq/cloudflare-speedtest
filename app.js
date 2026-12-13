@@ -14,10 +14,16 @@
  *    0.5 → 1 → 5 → 10 → 25 МБ.
  *  - Загрузка: 4 параллельных потока, данные генерируются в памяти,
  *    та же методика (прогрев 2 с + окно 10 с).
- *  - Результат фазы — медиана секундных интервалов (устойчива к выбросам),
- *    а не «байты / общее время».
+ *  - Итог фазы — СРЕДНЯЯ скорость за окно (байты, попавшие в окно,
+ *    делённые на 10 с), как у Ookla и у самого Cloudflare. Медиана
+ *    секундных интервалов для итога НЕ годится: на рваном канале
+ *    (LTE) данные идут пачками, и медиана занижает результат почти
+ *    вдвое. Медиана используется только между прогонами (режим 3 прогона).
+ *  - Жёсткий дедлайн фазы: AbortController прерывает зависшие
+ *    fetch/read ровно в конце окна, иначе фаза висит далеко за 12 с.
  *  - Пинг: 15 замеров, отчёт — медиана, минимум, джиттер (среднее абсолютное
  *    отклонение между соседними замерами).
+ *  - Живая скорость — по окну 2 с (сглаживание, чтобы цифры не скакали).
  *  - Анти-кэш: случайный параметр в URL + cache: 'no-store'.
  */
 
@@ -67,6 +73,13 @@ function stepSize(sizes, cur, dir) {
   const i = sizes.indexOf(cur);
   const j = Math.min(sizes.length - 1, Math.max(0, i + dir));
   return sizes[j];
+}
+
+// Средняя скорость за окно (Мбит/с): сумма секундных интервалов / число секунд.
+// Это и есть итог фазы — байты, попавшие в окно, делённые на время окна.
+function windowAvgMbps(segments, warmupMs, windowSec) {
+  const bins = intervalMbps(segments, warmupMs, windowSec);
+  return bins.reduce((a, b) => a + b, 0) / windowSec;
 }
 
 /* ---------- trace ---------- */
@@ -153,17 +166,22 @@ async function downloadWorker(state, deadline, startIdx) {
       });
       if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
       const reader = res.body.getReader();
-      let segStart = performance.now();
+      // Сегменты — во времени ОТНОСИТЕЛЬНО начала фазы (state.t0),
+      // как в intervalMbps и как в загрузке. Абсолютный performance.now()
+      // здесь был багом: интервалы 2000..12000 мс не пересекались с
+      // сегментами, и медиана скачивания выходила 0.
+      let segStart = performance.now() - state.t0;
       for (;;) {
         const { done, value } = await reader.read();
-        const now = performance.now();
+        const nowAbs = performance.now();
+        const now = nowAbs - state.t0;
         if (value && value.length) {
           state.segments.push({ start: segStart, end: now, bytes: value.length });
           state.bytes += value.length;
           segStart = now;
         }
         if (done) break;
-        if (now >= deadline || state.aborted) {
+        if (nowAbs >= deadline || state.aborted) {
           try { await reader.cancel(); } catch (e) { /* ignore */ }
           break;
         }
@@ -179,25 +197,29 @@ async function downloadWorker(state, deadline, startIdx) {
 }
 
 async function measureDownload(onTick) {
-  const state = { bytes: 0, segments: [], aborted: false };
+  const t0 = performance.now();
+  const state = { bytes: 0, segments: [], aborted: false, t0 };
   state.controller = new AbortController();
   state.signal = state.controller.signal;
-  const t0 = performance.now();
   const deadline = t0 + WARMUP_MS + WINDOW_SEC * 1000;
   const samples = [{ t: 0, bytes: 0 }];
   const sampler = setInterval(() => {
     samples.push({ t: performance.now() - t0, bytes: state.bytes });
     if (onTick) onTick(liveMbps(samples), (performance.now() - t0) / (WARMUP_MS + WINDOW_SEC * 1000));
   }, 200);
+  // Жёсткий дедлайн: прерываем зависшие fetch/read ровно в конце окна,
+  // иначе фаза может висеть далеко за 12 секунд.
+  const abortTimer = setTimeout(() => state.controller.abort(), WARMUP_MS + WINDOW_SEC * 1000);
   try {
     const workers = [];
     for (let i = 0; i < DL_STREAMS; i++) workers.push(downloadWorker(state, deadline, 1));
     await Promise.all(workers);
   } finally {
+    clearTimeout(abortTimer);
     clearInterval(sampler);
   }
   const intervals = intervalMbps(state.segments, WARMUP_MS, WINDOW_SEC);
-  return { median: median(intervals), intervals, bytes: state.bytes };
+  return { avg: windowAvgMbps(state.segments, WARMUP_MS, WINDOW_SEC), intervals, bytes: state.bytes };
 }
 
 /* ---------- загрузка ---------- */
@@ -250,22 +272,26 @@ async function measureUpload(onTick) {
     samples.push({ t: performance.now() - t0, bytes: state.bytes });
     if (onTick) onTick(liveMbps(samples), (performance.now() - t0) / (WARMUP_MS + WINDOW_SEC * 1000));
   }, 200);
+  // Жёсткий дедлайн: прерываем зависшие fetch ровно в конце окна.
+  const abortTimer = setTimeout(() => state.controller.abort(), WARMUP_MS + WINDOW_SEC * 1000);
   try {
     const workers = [];
     for (let i = 0; i < UL_STREAMS; i++) workers.push(uploadWorker(state, deadline, payload));
     await Promise.all(workers);
   } finally {
+    clearTimeout(abortTimer);
     clearInterval(sampler);
   }
   const intervals = intervalMbps(state.segments, WARMUP_MS, WINDOW_SEC);
-  return { median: median(intervals), intervals, bytes: state.bytes };
+  return { avg: windowAvgMbps(state.segments, WARMUP_MS, WINDOW_SEC), intervals, bytes: state.bytes };
 }
 
-// Текущая скорость по сэмплам {t, bytes}: байты за последнюю секунду.
+// Текущая скорость по сэмплам {t, bytes}: байты за последние 2 секунды
+// (окно 2 с вместо 1 с — сглаживание, чтобы живая цифра не скакала).
 function liveMbps(samples) {
   if (samples.length < 2) return 0;
   const last = samples[samples.length - 1];
-  const target = last.t - 1000;
+  const target = last.t - 2000;
   let prev = samples[0];
   for (let i = samples.length - 1; i >= 0; i--) {
     if (samples[i].t <= target) { prev = samples[i]; break; }
@@ -307,8 +333,8 @@ async function runOnce(mode, runIdx, runTotal, ui) {
   ui.phase(tag + 'Готово', 1, '');
   return {
     ping,
-    down: down.median,
-    up: up.median,
+    down: down.avg,
+    up: up.avg,
     downIntervals: down.intervals,
     upIntervals: up.intervals,
     ip: trace ? trace.ip || '—' : '—',
