@@ -122,11 +122,11 @@ h2 {
 }
 .mode:active { transform: scale(0.98); }
 .mode.active {
-  color: #fff;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.16));
+  color: #0b1030;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(226, 232, 255, 0.9));
   box-shadow:
     0 6px 18px rgba(10, 20, 60, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 .mode:disabled { opacity: 0.55; cursor: default; }
 
